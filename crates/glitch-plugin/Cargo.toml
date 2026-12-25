@@ -1,0 +1,30 @@
+[package]
+name = "glitch_plugin"
+description = "Glitch Suture: open-source glitch sequencer (CLAP / VST3)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "glitch-suture-demo"
+path = "src/main.rs"
+required-features = ["demo"]
+
+[dependencies]
+glitch-core = { path = "../glitch-core" }
+nih_plug.workspace = true
+nih_plug_vizia.workspace = true
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[features]
+# Debug builds panic if the audio thread allocates.
+assert_process_allocs = ["nih_plug/assert_process_allocs"]
+# Standalone window that plays a built-in techno loop, to work on the UI without a DAW.
+demo = ["nih_plug/standalone"]

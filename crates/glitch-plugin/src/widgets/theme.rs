@@ -1,0 +1,35 @@
+//! Colours. Warm lanes play with time, cool lanes with tone, violet is the echo.
+//! Keep in sync with `editor.css`.
+
+use nih_plug_vizia::vizia::vg;
+
+pub type Rgb = (u8, u8, u8);
+
+pub const RAISED: Rgb = (0x1e, 0x21, 0x28);
+/// Knob tracks.
+pub const TRACK: Rgb = (0x2b, 0x2f, 0x38);
+pub const TEXT: Rgb = (0xf3, 0xf4, 0xf6);
+
+pub const AMBER: Rgb = (0xff, 0xc2, 0x3d);
+pub const CORAL: Rgb = (0xff, 0x5f, 0x4a);
+pub const SOUND: Rgb = (0x9f, 0xb6, 0xdd);
+
+pub const LANES: [Rgb; glitch_core::LANES] = [
+    (0xff, 0xd1, 0x4f),
+    (0xff, 0xb0, 0x3f),
+    (0xff, 0x8d, 0x3f),
+    (0xff, 0x6f, 0x4a),
+    (0xf5, 0x59, 0x68),
+    (0x5f, 0xd0, 0xb8),
+    (0x54, 0xb7, 0xe8),
+    (0x7d, 0x93, 0xf5),
+    (0xb5, 0x83, 0xf2),
+];
+
+pub fn vg((r, g, b): Rgb) -> vg::Color {
+    vg::Color::rgb(r, g, b)
+}
+
+pub fn vga((r, g, b): Rgb, alpha: u8) -> vg::Color {
+    vg::Color::rgba(r, g, b, alpha)
+}

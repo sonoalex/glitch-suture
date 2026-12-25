@@ -1,0 +1,42 @@
+bypass bool
+mix float
+output float
+keep bool
+keep_hz float
+pattern int 0..7
+slice_on bool
+reverse_on bool
+stutter_on bool
+freeze_on bool
+tape_on bool
+gate_on bool
+filter_on bool
+crush_on bool
+dub_on bool
+slice_back int 0..15
+slice_chaos float
+slice_size enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk enum Block | 1/4 | 1/8 | 1/16
+reverse_speed float
+stutter_rate enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp float
+stutter_pitch float
+stutter_decay float
+freeze_size float
+freeze_spray float
+freeze_pitch float
+tape_mode enum Stop | Spin up
+tape_time float
+gate_rate enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold float
+gate_fade float
+filter_mode enum LP | BP | HP
+filter_from float
+filter_to float
+filter_reso float
+crush_drive float
+crush_bits float
+crush_rate float
+dub_time enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback float
+dub_tone float
