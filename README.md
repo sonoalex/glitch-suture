@@ -26,6 +26,19 @@ Cut your loop to pieces on a grid of effects. It is stitched back in time, with 
 The sibling of [Kick Surgeon](https://github.com/sonoalex/kick-surgeon) and
 [Duck Surgeon](https://github.com/sonoalex/duck-surgeon).
 
+## Install
+
+[**Download the beta**](https://github.com/sonoalex/glitch-suture/releases/tag/v0.1.0-beta.1), then:
+
+- **macOS 11 or later** (Apple Silicon and Intel): open the **.dmg** and double-click
+  **Install.command**. macOS blocks it the first time. On macOS 15 or later, allow it in *System
+  Settings → Privacy & Security → Open Anyway*; before that, right-click it and choose **Open**.
+- **Windows 10 or later**, 64-bit: run the **Setup.exe**. If SmartScreen warns, *More info* →
+  *Run anyway*.
+
+The beta is not notarised by Apple and not signed on Windows, which is why both ask first. Then
+rescan plug-ins in your DAW.
+
 ## The effects
 
 The sound runs through the lanes from top to bottom.
