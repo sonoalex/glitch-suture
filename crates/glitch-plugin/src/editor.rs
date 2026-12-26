@@ -85,17 +85,34 @@ struct UiData {
     pace: Pace,
     params: Arc<GlitchParams>,
     scope: Arc<Scope>,
-    undo: Vec<(usize, Pattern)>,
+    undo: Vec<Before>,
+    /// A whole pattern, as Copy took it.
+    copied: Option<(Pattern, Vec<f32>)>,
+    /// The pattern whose knob is being turned: its controls stay on show until it is let go,
+    /// even if the host changes the pattern meanwhile.
+    turning: Option<usize>,
     /// The lane whose controls are shown.
     lane: usize,
     /// Index in [`STYLES`].
     style: usize,
 }
 
+/// What an edit changed, to take it back.
+struct Before {
+    pattern: usize,
+    blocks: Pattern,
+    /// The controls (normalized), when they changed too.
+    controls: Option<Vec<f32>>,
+}
+
 pub enum UiEvent {
     /// A pattern was edited; this is what it was before.
     Edited(usize, Pattern),
     Undo,
+    Copy,
+    Paste,
+    /// A knob was grabbed or let go.
+    Turning(bool),
     Lane(usize),
     Style(usize),
     Random,
@@ -119,11 +136,29 @@ pub fn touch(cx: &mut EventContext, params: &GlitchParams) {
 }
 
 impl UiData {
-    fn push_undo(&mut self, i: usize, p: Pattern) {
+    fn push_undo(&mut self, pattern: usize, blocks: Pattern, controls: Option<Vec<f32>>) {
         if self.undo.len() == UNDO_STEPS {
             self.undo.remove(0);
         }
-        self.undo.push((i, p));
+        self.undo.push(Before {
+            pattern,
+            blocks,
+            controls,
+        });
+    }
+
+    /// The pattern whose controls are on show.
+    fn dock_pattern(&self) -> usize {
+        self.turning.unwrap_or_else(|| self.params.pattern_index())
+    }
+
+    fn set_controls(&self, cx: &mut EventContext, pattern: usize, values: &[f32]) {
+        let fx = &self.params.fx[pattern];
+        for ((param, new), old) in fx.all().into_iter().zip(values).zip(fx.values()) {
+            if *new != old {
+                set_param(cx, param, *new);
+            }
+        }
     }
 
     /// Changes the pattern on show, with a way back.
@@ -136,7 +171,7 @@ impl UiData {
                 self.scope.request_clear();
             }
             self.params.patterns.set_pattern(i, after);
-            self.push_undo(i, before);
+            self.push_undo(i, before, None);
             touch(cx, &self.params);
         }
     }
@@ -151,10 +186,14 @@ fn seed() -> u64 {
 impl Model for UiData {
     fn event(&mut self, cx: &mut EventContext, event: &mut Event) {
         event.map(|e, _| match e {
-            UiEvent::Edited(i, before) => self.push_undo(*i, before.clone()),
+            UiEvent::Edited(i, before) => self.push_undo(*i, before.clone(), None),
             UiEvent::Undo => {
-                if let Some((i, p)) = self.undo.pop() {
-                    self.params.patterns.set_pattern(i, p);
+                if let Some(before) = self.undo.pop() {
+                    let i = before.pattern;
+                    self.params.patterns.set_pattern(i, before.blocks);
+                    if let Some(values) = before.controls {
+                        self.set_controls(cx, i, &values);
+                    }
                     self.scope.request_clear();
                     let p = self.params.clone();
                     set_param(
@@ -163,6 +202,28 @@ impl Model for UiData {
                         p.pattern.preview_normalized(i as i32 + 1),
                     );
                 }
+            }
+            UiEvent::Copy => {
+                let i = self.params.pattern_index();
+                self.copied = Some((self.params.patterns.get(i), self.params.fx[i].values()));
+            }
+            UiEvent::Paste => {
+                let Some((blocks, values)) = self.copied.clone() else {
+                    return;
+                };
+                let i = self.params.pattern_index();
+                let before = (self.params.patterns.get(i), self.params.fx[i].values());
+                if before == (blocks.clone(), values.clone()) {
+                    return;
+                }
+                self.scope.request_clear();
+                self.params.patterns.set_pattern(i, blocks);
+                self.set_controls(cx, i, &values);
+                self.push_undo(i, before.0, Some(before.1));
+                touch(cx, &self.params);
+            }
+            UiEvent::Turning(on) => {
+                self.turning = on.then(|| self.params.pattern_index());
             }
             UiEvent::Lane(i) => self.lane = *i,
             UiEvent::Style(i) => self.style = *i,
@@ -199,6 +260,8 @@ pub fn create(params: Arc<GlitchParams>, scope: Arc<Scope>) -> Option<Box<dyn Ed
             params: params.clone(),
             scope: scope.clone(),
             undo: Vec::new(),
+            copied: None,
+            turning: None,
             lane: glitch_core::Lane::Stutter as usize,
             style: 0,
         }
@@ -388,6 +451,13 @@ fn header(cx: &mut Context, params: &GlitchParams) {
         .class("patterns");
         HStack::new(cx, |cx| {
             Element::new(cx).width(Stretch(1.0));
+            Label::new(cx, "COPY")
+                .class("chip")
+                .on_press(|cx| cx.emit(UiEvent::Copy));
+            Label::new(cx, "PASTE")
+                .class("chip")
+                .toggle_class("off", UiData::copied.map(|c| c.is_none()))
+                .on_press(|cx| cx.emit(UiEvent::Paste));
             Label::new(cx, "UNDO")
                 .class("chip")
                 .toggle_class("off", UiData::undo.map(|u| u.is_empty()))
@@ -484,16 +554,22 @@ fn lane_names(cx: &mut Context, params: &GlitchParams) {
     .width(Pixels(112.0));
 }
 
-/// The controls of the chosen lane.
+/// The controls of the chosen lane in the pattern on show.
 fn lane_section(cx: &mut Context, params: &Arc<GlitchParams>) {
     let params = params.clone();
-    Binding::new(cx, UiData::lane, move |cx, lane| {
-        let lane = lane.get(cx);
+    let shown = UiData::root.map(|d| (d.lane, d.dock_pattern()));
+    Binding::new(cx, shown, move |cx, shown| {
+        let (lane, i) = shown.get(cx);
         let c = theme::CONCRETE;
         let params = params.clone();
         HStack::new(cx, move |cx| {
             VStack::new(cx, |cx| {
-                Label::new(cx, &LANE_NAMES[lane].to_uppercase()).class("title");
+                HStack::new(cx, |cx| {
+                    Label::new(cx, &LANE_NAMES[lane].to_uppercase()).class("title");
+                    Label::new(cx, &letter(i)).class("title").class("whose");
+                })
+                .size(Auto)
+                .col_between(Pixels(8.0));
                 Label::new(cx, ABOUT[lane]).class("meta");
             })
             .width(Pixels(170.0))
@@ -503,51 +579,51 @@ fn lane_section(cx: &mut Context, params: &Arc<GlitchParams>) {
             .row_between(Pixels(2.0));
             match lane {
                 0 => {
-                    knob(cx, "Back", c, |p| &p.slice_back);
-                    knob(cx, "Chaos", c, |p| &p.slice_chaos);
-                    knob(cx, "Size", c, |p| &p.slice_size);
+                    knob(cx, "Back", c, move |p| &p.fx[i].slice_back);
+                    knob(cx, "Chaos", c, move |p| &p.fx[i].slice_chaos);
+                    knob(cx, "Size", c, move |p| &p.fx[i].slice_size);
                 }
                 1 => {
                     choice(cx, "Turn round every", |cx| {
-                        segments(cx, &params.reverse_chunk)
+                        segments(cx, &params.fx[i].reverse_chunk)
                     });
-                    knob(cx, "Speed", c, |p| &p.reverse_speed);
+                    knob(cx, "Speed", c, move |p| &p.fx[i].reverse_speed);
                 }
                 2 => {
-                    knob(cx, "Rate", c, |p| &p.stutter_rate);
-                    knob(cx, "Ramp", c, |p| &p.stutter_ramp);
-                    knob(cx, "Pitch", c, |p| &p.stutter_pitch);
-                    knob(cx, "Decay", c, |p| &p.stutter_decay);
+                    knob(cx, "Rate", c, move |p| &p.fx[i].stutter_rate);
+                    knob(cx, "Ramp", c, move |p| &p.fx[i].stutter_ramp);
+                    knob(cx, "Pitch", c, move |p| &p.fx[i].stutter_pitch);
+                    knob(cx, "Decay", c, move |p| &p.fx[i].stutter_decay);
                 }
                 3 => {
-                    knob(cx, "Grain", c, |p| &p.freeze_size);
-                    knob(cx, "Spray", c, |p| &p.freeze_spray);
-                    knob(cx, "Pitch", c, |p| &p.freeze_pitch);
+                    knob(cx, "Grain", c, move |p| &p.fx[i].freeze_size);
+                    knob(cx, "Spray", c, move |p| &p.fx[i].freeze_spray);
+                    knob(cx, "Pitch", c, move |p| &p.fx[i].freeze_pitch);
                 }
                 4 => {
-                    choice(cx, "The tape", |cx| segments(cx, &params.tape_mode));
-                    knob(cx, "Time", c, |p| &p.tape_time);
+                    choice(cx, "The tape", |cx| segments(cx, &params.fx[i].tape_mode));
+                    knob(cx, "Time", c, move |p| &p.fx[i].tape_time);
                 }
                 5 => {
-                    knob(cx, "Rate", c, |p| &p.gate_rate);
-                    knob(cx, "Hold", c, |p| &p.gate_hold);
-                    knob(cx, "Fade", c, |p| &p.gate_fade);
+                    knob(cx, "Rate", c, move |p| &p.fx[i].gate_rate);
+                    knob(cx, "Hold", c, move |p| &p.fx[i].gate_hold);
+                    knob(cx, "Fade", c, move |p| &p.fx[i].gate_fade);
                 }
                 6 => {
-                    choice(cx, "Type", |cx| segments(cx, &params.filter_mode));
-                    knob(cx, "From", c, |p| &p.filter_from);
-                    knob(cx, "To", c, |p| &p.filter_to);
-                    knob(cx, "Resonance", c, |p| &p.filter_reso);
+                    choice(cx, "Type", |cx| segments(cx, &params.fx[i].filter_mode));
+                    knob(cx, "From", c, move |p| &p.fx[i].filter_from);
+                    knob(cx, "To", c, move |p| &p.fx[i].filter_to);
+                    knob(cx, "Resonance", c, move |p| &p.fx[i].filter_reso);
                 }
                 7 => {
-                    knob(cx, "Drive", c, |p| &p.crush_drive);
-                    knob(cx, "Bits", c, |p| &p.crush_bits);
-                    knob(cx, "Rate", c, |p| &p.crush_rate);
+                    knob(cx, "Drive", c, move |p| &p.fx[i].crush_drive);
+                    knob(cx, "Bits", c, move |p| &p.fx[i].crush_bits);
+                    knob(cx, "Rate", c, move |p| &p.fx[i].crush_rate);
                 }
                 _ => {
-                    knob(cx, "Time", c, |p| &p.dub_time);
-                    knob(cx, "Feedback", c, |p| &p.dub_feedback);
-                    knob(cx, "Tone", c, |p| &p.dub_tone);
+                    knob(cx, "Time", c, move |p| &p.fx[i].dub_time);
+                    knob(cx, "Feedback", c, move |p| &p.fx[i].dub_feedback);
+                    knob(cx, "Tone", c, move |p| &p.fx[i].dub_tone);
                 }
             }
         })

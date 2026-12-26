@@ -134,7 +134,6 @@ impl Plugin for GlitchSuture {
         #[cfg(feature = "demo")]
         self.demo.fill(buffer, context.transport());
 
-        let set = self.params.settings();
         let params = self.params.clone();
         // The display costs nothing while the window is closed.
         let scope = params.editor_state.is_open().then(|| self.scope.clone());
@@ -168,6 +167,7 @@ impl Plugin for GlitchSuture {
                 .map_or(samples, |e| (e.timing() as usize).clamp(at, samples));
             if end > at {
                 let pattern = self.pattern();
+                let set = params.settings(pattern);
                 if let Some(scope) = &scope {
                     scope.set_pattern(pattern);
                 }

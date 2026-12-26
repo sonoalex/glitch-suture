@@ -21,6 +21,8 @@ pub struct Settings {
     pub keep_hz: Option<f32>,
     /// Lanes that play.
     pub lanes: [bool; LANES],
+    /// The pattern the settings below belong to.
+    pub pattern: usize,
     pub slice: SliceSet,
     pub reverse: ReverseSet,
     pub stutter: StutterSet,
@@ -40,6 +42,7 @@ impl Default for Settings {
             output: 1.0,
             keep_hz: None,
             lanes: [true; LANES],
+            pattern: 0,
             slice: SliceSet {
                 back: 4,
                 chaos: 0.0,
@@ -117,6 +120,11 @@ pub struct Engine {
     /// 1 while on, 0 in bypass.
     on: f32,
     active: [Active; LANES],
+    /// The settings in use, and the pattern each lane has them from. After a change of pattern
+    /// a lane keeps its old ones until it starts a block of the new pattern, so what is ringing
+    /// out does not change.
+    held: Settings,
+    owner: [usize; LANES],
     /// The step the lanes were last read for.
     step: Option<i64>,
     /// Song position for hosts that do not tell theirs, in steps.
@@ -142,6 +150,8 @@ impl Engine {
             split_mix: 0.0,
             on: 1.0,
             active: [None; LANES],
+            held: Settings::default(),
+            owner: [usize::MAX; LANES],
             step: None,
             free: 0.0,
             last_bin: usize::MAX,
@@ -205,6 +215,7 @@ impl Engine {
                 end = end.min(at + to_next.min(CHUNK as f64) as usize);
             }
             let entered = self.read_grid(pos, set, grid);
+            self.take_settings(set, &entered);
             let (l, r) = (&mut left[at..end], &mut right[at..end]);
             self.chunk(l, r, pos, rate, entered, set, grid, scope);
             at = end;
@@ -236,13 +247,35 @@ impl Engine {
                 Some((step - here + hit.start as i64, hit))
             });
             entered[lane] = match (next, self.active[lane]) {
-                (Some((a, _)), Some((b, _))) => a != b,
+                (Some((a, _)), Some((b, _))) => a != b || self.owner[lane] != set.pattern,
                 (Some(_), None) => true,
                 _ => false,
             };
             self.active[lane] = next;
         }
         entered
+    }
+
+    fn take_settings(&mut self, set: &Settings, entered: &[bool; LANES]) {
+        for (owner, entered) in self.owner.iter_mut().zip(entered) {
+            if *entered {
+                *owner = set.pattern;
+            }
+        }
+        let held = &mut self.held;
+        for lane in (0..LANES).filter(|&i| self.owner[i] == set.pattern) {
+            match lane {
+                0 => held.slice = set.slice,
+                1 => held.reverse = set.reverse,
+                2 => held.stutter = set.stutter,
+                3 => held.freeze = set.freeze,
+                4 => held.tape = set.tape,
+                5 => held.gate = set.gate,
+                6 => held.filter = set.filter,
+                7 => held.crush = set.crush,
+                _ => held.dub = set.dub,
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -308,15 +341,16 @@ impl Engine {
             }
         };
         let (l, r) = (&mut *left, &mut *right);
-        self.slice.run(l, r, &cue(Lane::Slice), &set.slice);
-        self.reverse.run(l, r, &cue(Lane::Reverse), &set.reverse);
-        self.stutter.run(l, r, &cue(Lane::Stutter), &set.stutter);
-        self.freeze.run(l, r, &cue(Lane::Freeze), &set.freeze);
-        self.tape.run(l, r, &cue(Lane::Tape), &set.tape);
-        self.gate.run(l, r, &cue(Lane::Gate), &set.gate);
-        self.filter.run(l, r, &cue(Lane::Filter), &set.filter);
-        self.crush.run(l, r, &cue(Lane::Crush), &set.crush);
-        self.dub.run(l, r, &cue(Lane::Dub), &set.dub);
+        let held = &self.held;
+        self.slice.run(l, r, &cue(Lane::Slice), &held.slice);
+        self.reverse.run(l, r, &cue(Lane::Reverse), &held.reverse);
+        self.stutter.run(l, r, &cue(Lane::Stutter), &held.stutter);
+        self.freeze.run(l, r, &cue(Lane::Freeze), &held.freeze);
+        self.tape.run(l, r, &cue(Lane::Tape), &held.tape);
+        self.gate.run(l, r, &cue(Lane::Gate), &held.gate);
+        self.filter.run(l, r, &cue(Lane::Filter), &held.filter);
+        self.crush.run(l, r, &cue(Lane::Crush), &held.crush);
+        self.dub.run(l, r, &cue(Lane::Dub), &held.dub);
 
         let on = if set.bypass { 0.0 } else { 1.0 };
         for (ch, x) in [left, right].into_iter().enumerate() {
@@ -520,6 +554,123 @@ mod tests {
             let y = run(&Settings::default(), &p, &x, 512, true);
             let jump = y.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
             assert!(jump < 0.06, "{lane:?}: {jump} in one sample");
+        }
+    }
+
+    /// Plays `a` for `turn` samples and then `b`, each with its own settings.
+    fn switch(
+        a: (&Settings, &Pattern),
+        b: (&Settings, &Pattern),
+        turn: usize,
+        x: &[f32],
+    ) -> Vec<f32> {
+        let grids = [Grid::new(a.1), Grid::new(b.1)];
+        let sets = [
+            Settings { pattern: 0, ..*a.0 },
+            Settings { pattern: 1, ..*b.0 },
+        ];
+        let mut e = Engine::new(SR);
+        let (mut l, mut r) = (x.to_vec(), x.to_vec());
+        for (k, (l, r)) in l.chunks_mut(500).zip(r.chunks_mut(500)).enumerate() {
+            let t = Transport {
+                playing: true,
+                bpm: 120.0,
+                beat: Some((k * 500) as f64 / 24_000.0),
+            };
+            let now = (k * 500 >= turn) as usize;
+            e.process(l, r, &sets[now], t, &grids[now], None);
+        }
+        l
+    }
+
+    #[test]
+    fn each_pattern_brings_its_settings() {
+        let x = loop_of(STEP * 16);
+        let p = Pattern::of(16, &[(Lane::Stutter, 2, 8, 100)]);
+        let slow = Settings::default();
+        let mut fast = slow;
+        fast.stutter.size = 0.25;
+        // Halfway through step 5: the old pattern has the step to its end.
+        let turn = 5 * STEP + STEP / 2;
+        let y = switch((&slow, &p), (&fast, &p), turn, &x);
+        let old = run(&slow, &p, &x, 500, true);
+        assert_eq!(y[..6 * STEP], old[..6 * STEP]);
+        assert_ne!(y[6 * STEP..7 * STEP], old[6 * STEP..7 * STEP]);
+    }
+
+    #[test]
+    fn what_rings_out_keeps_its_settings() {
+        let x = loop_of(STEP * 16);
+        let echo = Pattern::of(16, &[(Lane::Dub, 2, 1, 100)]);
+        let set = Settings::default();
+        let mut other = set;
+        other.dub.time = 1.0;
+        other.dub.feedback = 0.0;
+        let y = switch((&set, &echo), (&other, &Pattern::default()), 4 * STEP, &x);
+        assert_eq!(y, run(&set, &echo, &x, 500, true));
+    }
+
+    #[test]
+    fn no_clicks_when_the_pattern_changes() {
+        let x: Vec<f32> = (0..STEP * 16)
+            .map(|i| 0.5 * (std::f32::consts::TAU * 200.0 * i as f32 / SR).sin())
+            .collect();
+        let a = Settings::default();
+        let b = Settings {
+            slice: SliceSet {
+                back: 7,
+                chaos: 1.0,
+                size: 2.0,
+            },
+            reverse: ReverseSet {
+                chunk: Some(1.0),
+                speed: 1.4,
+            },
+            stutter: StutterSet {
+                size: 0.25,
+                ramp: 0.5,
+                pitch: 5.0,
+                decay: 0.5,
+            },
+            freeze: FreezeSet {
+                size_ms: 30.0,
+                spray: 0.6,
+                pitch: -5.0,
+            },
+            gate: GateSet {
+                size: 1.0,
+                hold: 0.3,
+                fade: 0.5,
+            },
+            filter: FilterSet {
+                kind: FilterKind::HighPass,
+                from_hz: 90.0,
+                to_hz: 900.0,
+                reso: 0.3,
+            },
+            dub: DubSet {
+                time: 2.0,
+                feedback: 0.3,
+                tone_hz: 900.0,
+            },
+            ..a
+        };
+        for lane in [
+            Lane::Slice,
+            Lane::Reverse,
+            Lane::Stutter,
+            Lane::Freeze,
+            Lane::Tape,
+            Lane::Gate,
+            Lane::Filter,
+            Lane::Dub,
+        ] {
+            let p = Pattern::of(16, &[(lane, 2, 10, 100)]);
+            for next in [&p, &Pattern::default()] {
+                let y = switch((&a, &p), (&b, next), 5 * STEP + 1500, &x);
+                let jump = y.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
+                assert!(jump < 0.06, "{lane:?}: {jump} in one sample");
+            }
         }
     }
 

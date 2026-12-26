@@ -11,6 +11,7 @@ use nih_plug_vizia::widgets::RawParamEvent;
 use std::f32::consts::PI;
 
 use super::theme;
+use crate::editor::UiEvent;
 
 /// Pixels of vertical drag for the full range.
 const DRAG_RANGE_PX: f32 = 220.0;
@@ -94,6 +95,7 @@ impl View for Knob {
                         start_value: self.param_base.unmodulated_normalized_value(),
                         fine: cx.modifiers().contains(Modifiers::SHIFT),
                     });
+                    cx.emit(UiEvent::Turning(true));
                     cx.capture();
                     cx.focus();
                     cx.set_active(true);
@@ -103,6 +105,7 @@ impl View for Knob {
             WindowEvent::MouseDoubleClick(MouseButton::Left) => {
                 // The first click of the double click started a drag; finish it before resetting.
                 if self.drag.take().is_some() {
+                    cx.emit(UiEvent::Turning(false));
                     cx.release();
                     cx.set_active(false);
                     self.param_base.end_set_parameter(cx);
@@ -131,6 +134,7 @@ impl View for Knob {
             }
             WindowEvent::MouseUp(MouseButton::Left) => {
                 if self.drag.take().is_some() {
+                    cx.emit(UiEvent::Turning(false));
                     cx.release();
                     cx.set_active(false);
                     self.param_base.end_set_parameter(cx);

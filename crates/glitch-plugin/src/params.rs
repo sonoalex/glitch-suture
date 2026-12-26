@@ -132,6 +132,13 @@ pub struct GlitchParams {
     #[id = "dub_on"]
     pub dub_on: BoolParam,
 
+    #[nested(array, group = "Pattern")]
+    pub fx: [PatternParams; PATTERNS],
+}
+
+/// The controls of the effects. Every pattern has its own; their IDs end in `_1` to `_8`.
+#[derive(Params)]
+pub struct PatternParams {
     #[id = "slice_back"]
     pub slice_back: IntParam,
     #[id = "slice_chaos"]
@@ -260,34 +267,127 @@ impl Default for GlitchParams {
             crush_on: on("Crush On"),
             dub_on: on("Dub On"),
 
-            slice_back: IntParam::new("Slice Back", 4, IntRange::Linear { min: 1, max: 16 }),
-            slice_chaos: percent("Slice Chaos", 0.25, 0.0, 1.0),
-            slice_size: EnumParam::new("Slice Size", Rate::Sixteenth),
-            reverse_chunk: EnumParam::new("Reverse Chunk", Chunk::Block),
-            reverse_speed: linear("Reverse Speed", 1.0, 0.5, 2.0, "x", 0.01),
-            stutter_rate: EnumParam::new("Stutter Rate", Rate::ThirtySecond),
-            stutter_ramp: percent("Stutter Ramp", 0.0, 0.0, 1.0),
-            stutter_pitch: linear("Stutter Pitch", 0.0, -12.0, 12.0, " st", 0.1),
-            stutter_decay: percent("Stutter Decay", 0.0, 0.0, 1.0),
-            freeze_size: linear("Freeze Size", 90.0, 10.0, 400.0, " ms", 1.0),
-            freeze_spray: percent("Freeze Spray", 0.2, 0.0, 1.0),
-            freeze_pitch: linear("Freeze Pitch", 0.0, -12.0, 12.0, " st", 0.1),
-            tape_mode: EnumParam::new("Tape Mode", TapeMode::Stop),
-            tape_time: percent("Tape Time", 1.0, 0.1, 1.0),
-            gate_rate: EnumParam::new("Gate Rate", Rate::ThirtySecond),
-            gate_hold: percent("Gate Hold", 0.5, 0.05, 1.0),
-            gate_fade: percent("Gate Fade", 0.3, 0.0, 1.0),
-            filter_mode: EnumParam::new("Filter Mode", FilterMode::Low),
-            filter_from: hertz("Filter From", 300.0, 40.0, 18_000.0),
-            filter_to: hertz("Filter To", 6000.0, 40.0, 18_000.0),
-            filter_reso: percent("Filter Resonance", 0.6, 0.0, 1.0),
-            crush_drive: linear("Crush Drive", 12.0, 0.0, 36.0, " dB", 0.1),
-            crush_bits: linear("Crush Bits", 8.0, 2.0, 16.0, " bit", 0.1),
-            crush_rate: hertz("Crush Rate", 9000.0, 500.0, 48_000.0),
-            dub_time: EnumParam::new("Dub Time", Rate::EighthDotted),
-            dub_feedback: percent("Dub Feedback", 0.55, 0.0, 0.95),
-            dub_tone: hertz("Dub Tone", 3500.0, 300.0, 16_000.0),
+            fx: std::array::from_fn(PatternParams::new),
         }
+    }
+}
+
+/// Where the controls of a factory pattern start, when not at the usual place.
+struct Start {
+    chaos: f32,
+    stutter: Rate,
+    ramp: f32,
+    grain: f32,
+    gate: Rate,
+    filter: (FilterMode, f32, f32, f32),
+    feedback: f32,
+}
+
+impl Start {
+    /// Goes with [`glitch_core::factory`].
+    fn of(pattern: usize) -> Self {
+        let usual = Self {
+            chaos: 0.25,
+            stutter: Rate::ThirtySecond,
+            ramp: 0.0,
+            grain: 90.0,
+            gate: Rate::ThirtySecond,
+            filter: (FilterMode::Low, 300.0, 6000.0, 0.6),
+            feedback: 0.55,
+        };
+        match pattern {
+            // Fill on four: the roll speeds up into the one.
+            1 => Self {
+                stutter: Rate::Sixteenth,
+                ramp: 0.5,
+                ..usual
+            },
+            2 => Self {
+                chaos: 0.6,
+                ..usual
+            },
+            3 => Self {
+                stutter: Rate::Sixteenth,
+                gate: Rate::Sixteenth,
+                ..usual
+            },
+            // Dub throws: long echoes, and a filter that closes.
+            4 => Self {
+                filter: (FilterMode::Low, 6000.0, 400.0, 0.4),
+                feedback: 0.72,
+                ..usual
+            },
+            5 => Self {
+                gate: Rate::Sixteenth,
+                filter: (FilterMode::Band, 500.0, 2500.0, 0.4),
+                ..usual
+            },
+            6 => Self {
+                filter: (FilterMode::Low, 200.0, 5000.0, 0.85),
+                ..usual
+            },
+            // Breakdown: a slow cloud, and the lows drain away.
+            7 => Self {
+                stutter: Rate::Eighth,
+                ramp: 1.0,
+                grain: 200.0,
+                gate: Rate::Sixteenth,
+                filter: (FilterMode::High, 60.0, 2000.0, 0.4),
+                ..usual
+            },
+            _ => usual,
+        }
+    }
+}
+
+impl PatternParams {
+    fn new(pattern: usize) -> Self {
+        // The letter first: hosts show the parameters as one long list.
+        let n = |name: &str| format!("{} {name}", letter(pattern));
+        let d = Start::of(pattern);
+        Self {
+            slice_back: IntParam::new(n("Slice Back"), 4, IntRange::Linear { min: 1, max: 16 }),
+            slice_chaos: percent(&n("Slice Chaos"), d.chaos, 0.0, 1.0),
+            slice_size: EnumParam::new(n("Slice Size"), Rate::Sixteenth),
+            reverse_chunk: EnumParam::new(n("Reverse Chunk"), Chunk::Block),
+            reverse_speed: linear(&n("Reverse Speed"), 1.0, 0.5, 2.0, "x", 0.01),
+            stutter_rate: EnumParam::new(n("Stutter Rate"), d.stutter),
+            stutter_ramp: percent(&n("Stutter Ramp"), d.ramp, 0.0, 1.0),
+            stutter_pitch: linear(&n("Stutter Pitch"), 0.0, -12.0, 12.0, " st", 0.1),
+            stutter_decay: percent(&n("Stutter Decay"), 0.0, 0.0, 1.0),
+            freeze_size: linear(&n("Freeze Size"), d.grain, 10.0, 400.0, " ms", 1.0),
+            freeze_spray: percent(&n("Freeze Spray"), 0.2, 0.0, 1.0),
+            freeze_pitch: linear(&n("Freeze Pitch"), 0.0, -12.0, 12.0, " st", 0.1),
+            tape_mode: EnumParam::new(n("Tape Mode"), TapeMode::Stop),
+            tape_time: percent(&n("Tape Time"), 1.0, 0.1, 1.0),
+            gate_rate: EnumParam::new(n("Gate Rate"), d.gate),
+            gate_hold: percent(&n("Gate Hold"), 0.5, 0.05, 1.0),
+            gate_fade: percent(&n("Gate Fade"), 0.3, 0.0, 1.0),
+            filter_mode: EnumParam::new(n("Filter Mode"), d.filter.0),
+            filter_from: hertz(&n("Filter From"), d.filter.1, 40.0, 18_000.0),
+            filter_to: hertz(&n("Filter To"), d.filter.2, 40.0, 18_000.0),
+            filter_reso: percent(&n("Filter Resonance"), d.filter.3, 0.0, 1.0),
+            crush_drive: linear(&n("Crush Drive"), 12.0, 0.0, 36.0, " dB", 0.1),
+            crush_bits: linear(&n("Crush Bits"), 8.0, 2.0, 16.0, " bit", 0.1),
+            crush_rate: hertz(&n("Crush Rate"), 9000.0, 500.0, 48_000.0),
+            dub_time: EnumParam::new(n("Dub Time"), Rate::EighthDotted),
+            dub_feedback: percent(&n("Dub Feedback"), d.feedback, 0.0, 0.95),
+            dub_tone: hertz(&n("Dub Tone"), 3500.0, 300.0, 16_000.0),
+        }
+    }
+
+    /// Every control, always in the same order.
+    pub fn all(&self) -> Vec<ParamPtr> {
+        self.param_map().into_iter().map(|(_, p, _)| p).collect()
+    }
+
+    /// Where every control stands (normalized), in the order of [`Self::all`].
+    pub fn values(&self) -> Vec<f32> {
+        let value = |p: ParamPtr| {
+            // SAFETY: the pointers live as long as `self`.
+            unsafe { p.unmodulated_normalized_value() }
+        };
+        self.all().into_iter().map(value).collect()
     }
 }
 
@@ -320,67 +420,99 @@ impl GlitchParams {
         ]
     }
 
-    pub fn settings(&self) -> Settings {
+    /// Everything the engine needs to play a pattern.
+    pub fn settings(&self, pattern: usize) -> Settings {
+        let fx = &self.fx[pattern];
         Settings {
             bypass: self.bypass.value(),
             mix: self.mix.value(),
             output: util::db_to_gain_fast(self.output.value()),
             keep_hz: self.keep.value().then(|| self.keep_hz.value()),
             lanes: self.lane_switches().map(|p| p.value()),
+            pattern,
             slice: SliceSet {
-                back: self.slice_back.value().max(1) as u32,
-                chaos: self.slice_chaos.value(),
-                size: self.slice_size.value().steps(),
+                back: fx.slice_back.value().max(1) as u32,
+                chaos: fx.slice_chaos.value(),
+                size: fx.slice_size.value().steps(),
             },
             reverse: ReverseSet {
-                chunk: match self.reverse_chunk.value() {
+                chunk: match fx.reverse_chunk.value() {
                     Chunk::Block => None,
                     Chunk::Quarter => Some(4.0),
                     Chunk::Eighth => Some(2.0),
                     Chunk::Sixteenth => Some(1.0),
                 },
-                speed: self.reverse_speed.value(),
+                speed: fx.reverse_speed.value(),
             },
             stutter: StutterSet {
-                size: self.stutter_rate.value().steps(),
-                ramp: self.stutter_ramp.value(),
-                pitch: self.stutter_pitch.value(),
-                decay: self.stutter_decay.value(),
+                size: fx.stutter_rate.value().steps(),
+                ramp: fx.stutter_ramp.value(),
+                pitch: fx.stutter_pitch.value(),
+                decay: fx.stutter_decay.value(),
             },
             freeze: FreezeSet {
-                size_ms: self.freeze_size.value(),
-                spray: self.freeze_spray.value(),
-                pitch: self.freeze_pitch.value(),
+                size_ms: fx.freeze_size.value(),
+                spray: fx.freeze_spray.value(),
+                pitch: fx.freeze_pitch.value(),
             },
             tape: TapeSet {
-                up: self.tape_mode.value() == TapeMode::Start,
-                time: self.tape_time.value(),
+                up: fx.tape_mode.value() == TapeMode::Start,
+                time: fx.tape_time.value(),
             },
             gate: GateSet {
-                size: self.gate_rate.value().steps(),
-                hold: self.gate_hold.value(),
-                fade: self.gate_fade.value(),
+                size: fx.gate_rate.value().steps(),
+                hold: fx.gate_hold.value(),
+                fade: fx.gate_fade.value(),
             },
             filter: FilterSet {
-                kind: match self.filter_mode.value() {
+                kind: match fx.filter_mode.value() {
                     FilterMode::Low => FilterKind::LowPass,
                     FilterMode::Band => FilterKind::BandPass,
                     FilterMode::High => FilterKind::HighPass,
                 },
-                from_hz: self.filter_from.value(),
-                to_hz: self.filter_to.value(),
-                reso: self.filter_reso.value(),
+                from_hz: fx.filter_from.value(),
+                to_hz: fx.filter_to.value(),
+                reso: fx.filter_reso.value(),
             },
             crush: CrushSet {
-                drive_db: self.crush_drive.value(),
-                bits: self.crush_bits.value(),
-                rate_hz: self.crush_rate.value(),
+                drive_db: fx.crush_drive.value(),
+                bits: fx.crush_bits.value(),
+                rate_hz: fx.crush_rate.value(),
             },
             dub: DubSet {
-                time: self.dub_time.value().steps(),
-                feedback: self.dub_feedback.value(),
-                tone_hz: self.dub_tone.value(),
+                time: fx.dub_time.value().steps(),
+                feedback: fx.dub_feedback.value(),
+                tone_hz: fx.dub_tone.value(),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_pattern_plays_its_own_controls() {
+        let p = GlitchParams::default();
+        assert_eq!(p.settings(0).stutter.size, 0.5);
+        assert_eq!(p.settings(1).stutter.size, 1.0);
+        assert_eq!(p.settings(6).filter.reso, 0.85);
+        assert!((0..PATTERNS).all(|i| p.settings(i).pattern == i));
+    }
+
+    /// Copy and Paste match controls by position, so the order must be the same everywhere.
+    #[test]
+    fn controls_line_up_between_patterns() {
+        let p = GlitchParams::default();
+        let names = |i: usize| -> Vec<String> {
+            let name = |p: ParamPtr| unsafe { p.name() }[2..].to_string();
+            p.fx[i].all().into_iter().map(name).collect()
+        };
+        for i in 1..PATTERNS {
+            assert_eq!(names(i), names(0));
+        }
+        assert_eq!(names(0).len(), p.fx[0].values().len());
+        assert_eq!(p.param_map().len(), 15 + PATTERNS * names(0).len());
     }
 }

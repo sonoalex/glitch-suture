@@ -96,3 +96,4 @@
 .root .patterns .pick.on { background-color: #cfccc3; color: #0a0a0a; }
 .root .patterns .pick.playing { color: #a83c28; }
 .root .hint { left: 24px; bottom: 12px; font-size: 14; }
+.root .whose { color: #6a6964; }

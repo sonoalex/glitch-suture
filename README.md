@@ -60,7 +60,11 @@ nothing is drawn. Turn it off if you need the untouched sound there.
 Reverse and Slice play the past, so in the first moments of a song they have little to play.
 
 Knobs: Shift for fine control, double-click to reset. Drag the bottom right corner to resize.
-Patterns are saved in your project. The controls of the effects are shared by the eight patterns.
+**Every pattern has its own controls**: a slow stutter in A, a fast one in B. They change along with
+the pattern, and echoes that are still ringing keep the ones they had. **Copy** and **Paste** take a
+whole pattern, blocks and controls, to another letter. The switches of the lanes, Keep lows, Mix
+and Output are shared by all eight. In your DAW the controls are called by letter: *A Stutter
+Rate*, *B Stutter Rate*. Everything is saved in your project.
 
 ## CPU
 
@@ -73,7 +77,7 @@ engine only):
 | Pattern A with Keep lows | 0.09% |
 | All nine effects at once, window open | 0.36% (plus drawing the window) |
 
-The window takes about a third of a core while the song plays, and next to nothing while it is
+The window takes about 40% of a core while the song plays, and next to nothing while it is
 stopped or closed.
 
 ## Build from source

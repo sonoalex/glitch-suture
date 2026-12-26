@@ -484,6 +484,10 @@ pub struct Filter {
     sample_rate: f32,
     a: Frame,
     b: Frame,
+    /// How much of the low, band and high output is heard: a change of type fades.
+    kinds: [f32; 3],
+    /// How far the sweep has come (0..1).
+    swept: f32,
 }
 
 impl Filter {
@@ -494,6 +498,8 @@ impl Filter {
             sample_rate,
             a: [0.0; 2],
             b: [0.0; 2],
+            kinds: [0.0; 3],
+            swept: 0.0,
         }
     }
     pub fn reset(&mut self) {
@@ -505,20 +511,35 @@ impl Filter {
         if self.edge.idle(cue) {
             return;
         }
+        let kinds = match set.kind {
+            FilterKind::LowPass => [1.0, 0.0, 0.0],
+            FilterKind::BandPass => [0.0, 1.0, 0.0],
+            FilterKind::HighPass => [0.0, 0.0, 1.0],
+        };
         if cue.enter && self.edge.0 == 0.0 {
             (self.a, self.b) = ([0.0; 2], [0.0; 2]);
+            self.kinds = kinds;
         }
         let g = |at: f32| {
             let hz = set.from_hz * (set.to_hz / set.from_hz).powf(at);
             (PI * (hz / self.sample_rate).min(0.45)).tan()
         };
         // Exact at both ends of the chunk, a straight line between.
-        let (g0, g1) = (g(cue.progress(0)), g(cue.progress(l.len())));
+        // A block cut short fades out where the sweep was.
+        let (from, to) = match cue.on {
+            Some(_) => (cue.progress(0), cue.progress(l.len())),
+            None => (self.swept, self.swept),
+        };
+        self.swept = to;
+        let (g0, g1) = (g(from), g(to));
         let slope = (g1 - g0) / l.len() as f32;
         let k = 2.0 - 1.92 * set.reso;
         for (i, (l, r)) in l.iter_mut().zip(r).enumerate() {
             let g = g0 + slope * i as f32;
             let d = 1.0 / (1.0 + g * (g + k));
+            for (now, to) in self.kinds.iter_mut().zip(kinds) {
+                *now += (to - *now).clamp(-self.edge_step, self.edge_step);
+            }
             let mut y = [0.0; 2];
             for (ch, x) in [*l, *r].into_iter().enumerate() {
                 // The band goes through a soft limit: resonance sings instead of exploding.
@@ -527,11 +548,8 @@ impl Filter {
                 let low = g * band + self.b[ch];
                 self.a[ch] = 4.0 * ((g * high + band) / 4.0).tanh();
                 self.b[ch] = g * band + low;
-                y[ch] = match set.kind {
-                    FilterKind::LowPass => low,
-                    FilterKind::BandPass => band * k.max(0.5),
-                    FilterKind::HighPass => high,
-                };
+                y[ch] =
+                    low * self.kinds[0] + band * k.max(0.5) * self.kinds[1] + high * self.kinds[2];
             }
             blend(l, r, y, self.edge.next(cue, self.edge_step));
         }

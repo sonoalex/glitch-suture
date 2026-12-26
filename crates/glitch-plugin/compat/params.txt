@@ -13,30 +13,219 @@ gate_on bool
 filter_on bool
 crush_on bool
 dub_on bool
-slice_back int 0..15
-slice_chaos float
-slice_size enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
-reverse_chunk enum Block | 1/4 | 1/8 | 1/16
-reverse_speed float
-stutter_rate enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
-stutter_ramp float
-stutter_pitch float
-stutter_decay float
-freeze_size float
-freeze_spray float
-freeze_pitch float
-tape_mode enum Stop | Spin up
-tape_time float
-gate_rate enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
-gate_hold float
-gate_fade float
-filter_mode enum LP | BP | HP
-filter_from float
-filter_to float
-filter_reso float
-crush_drive float
-crush_bits float
-crush_rate float
-dub_time enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
-dub_feedback float
-dub_tone float
+slice_back_1 int 0..15
+slice_chaos_1 float
+slice_size_1 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk_1 enum Block | 1/4 | 1/8 | 1/16
+reverse_speed_1 float
+stutter_rate_1 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp_1 float
+stutter_pitch_1 float
+stutter_decay_1 float
+freeze_size_1 float
+freeze_spray_1 float
+freeze_pitch_1 float
+tape_mode_1 enum Stop | Spin up
+tape_time_1 float
+gate_rate_1 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold_1 float
+gate_fade_1 float
+filter_mode_1 enum LP | BP | HP
+filter_from_1 float
+filter_to_1 float
+filter_reso_1 float
+crush_drive_1 float
+crush_bits_1 float
+crush_rate_1 float
+dub_time_1 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback_1 float
+dub_tone_1 float
+slice_back_2 int 0..15
+slice_chaos_2 float
+slice_size_2 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk_2 enum Block | 1/4 | 1/8 | 1/16
+reverse_speed_2 float
+stutter_rate_2 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp_2 float
+stutter_pitch_2 float
+stutter_decay_2 float
+freeze_size_2 float
+freeze_spray_2 float
+freeze_pitch_2 float
+tape_mode_2 enum Stop | Spin up
+tape_time_2 float
+gate_rate_2 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold_2 float
+gate_fade_2 float
+filter_mode_2 enum LP | BP | HP
+filter_from_2 float
+filter_to_2 float
+filter_reso_2 float
+crush_drive_2 float
+crush_bits_2 float
+crush_rate_2 float
+dub_time_2 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback_2 float
+dub_tone_2 float
+slice_back_3 int 0..15
+slice_chaos_3 float
+slice_size_3 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk_3 enum Block | 1/4 | 1/8 | 1/16
+reverse_speed_3 float
+stutter_rate_3 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp_3 float
+stutter_pitch_3 float
+stutter_decay_3 float
+freeze_size_3 float
+freeze_spray_3 float
+freeze_pitch_3 float
+tape_mode_3 enum Stop | Spin up
+tape_time_3 float
+gate_rate_3 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold_3 float
+gate_fade_3 float
+filter_mode_3 enum LP | BP | HP
+filter_from_3 float
+filter_to_3 float
+filter_reso_3 float
+crush_drive_3 float
+crush_bits_3 float
+crush_rate_3 float
+dub_time_3 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback_3 float
+dub_tone_3 float
+slice_back_4 int 0..15
+slice_chaos_4 float
+slice_size_4 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk_4 enum Block | 1/4 | 1/8 | 1/16
+reverse_speed_4 float
+stutter_rate_4 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp_4 float
+stutter_pitch_4 float
+stutter_decay_4 float
+freeze_size_4 float
+freeze_spray_4 float
+freeze_pitch_4 float
+tape_mode_4 enum Stop | Spin up
+tape_time_4 float
+gate_rate_4 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold_4 float
+gate_fade_4 float
+filter_mode_4 enum LP | BP | HP
+filter_from_4 float
+filter_to_4 float
+filter_reso_4 float
+crush_drive_4 float
+crush_bits_4 float
+crush_rate_4 float
+dub_time_4 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback_4 float
+dub_tone_4 float
+slice_back_5 int 0..15
+slice_chaos_5 float
+slice_size_5 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk_5 enum Block | 1/4 | 1/8 | 1/16
+reverse_speed_5 float
+stutter_rate_5 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp_5 float
+stutter_pitch_5 float
+stutter_decay_5 float
+freeze_size_5 float
+freeze_spray_5 float
+freeze_pitch_5 float
+tape_mode_5 enum Stop | Spin up
+tape_time_5 float
+gate_rate_5 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold_5 float
+gate_fade_5 float
+filter_mode_5 enum LP | BP | HP
+filter_from_5 float
+filter_to_5 float
+filter_reso_5 float
+crush_drive_5 float
+crush_bits_5 float
+crush_rate_5 float
+dub_time_5 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback_5 float
+dub_tone_5 float
+slice_back_6 int 0..15
+slice_chaos_6 float
+slice_size_6 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk_6 enum Block | 1/4 | 1/8 | 1/16
+reverse_speed_6 float
+stutter_rate_6 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp_6 float
+stutter_pitch_6 float
+stutter_decay_6 float
+freeze_size_6 float
+freeze_spray_6 float
+freeze_pitch_6 float
+tape_mode_6 enum Stop | Spin up
+tape_time_6 float
+gate_rate_6 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold_6 float
+gate_fade_6 float
+filter_mode_6 enum LP | BP | HP
+filter_from_6 float
+filter_to_6 float
+filter_reso_6 float
+crush_drive_6 float
+crush_bits_6 float
+crush_rate_6 float
+dub_time_6 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback_6 float
+dub_tone_6 float
+slice_back_7 int 0..15
+slice_chaos_7 float
+slice_size_7 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk_7 enum Block | 1/4 | 1/8 | 1/16
+reverse_speed_7 float
+stutter_rate_7 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp_7 float
+stutter_pitch_7 float
+stutter_decay_7 float
+freeze_size_7 float
+freeze_spray_7 float
+freeze_pitch_7 float
+tape_mode_7 enum Stop | Spin up
+tape_time_7 float
+gate_rate_7 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold_7 float
+gate_fade_7 float
+filter_mode_7 enum LP | BP | HP
+filter_from_7 float
+filter_to_7 float
+filter_reso_7 float
+crush_drive_7 float
+crush_bits_7 float
+crush_rate_7 float
+dub_time_7 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback_7 float
+dub_tone_7 float
+slice_back_8 int 0..15
+slice_chaos_8 float
+slice_size_8 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+reverse_chunk_8 enum Block | 1/4 | 1/8 | 1/16
+reverse_speed_8 float
+stutter_rate_8 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+stutter_ramp_8 float
+stutter_pitch_8 float
+stutter_decay_8 float
+freeze_size_8 float
+freeze_spray_8 float
+freeze_pitch_8 float
+tape_mode_8 enum Stop | Spin up
+tape_time_8 float
+gate_rate_8 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+gate_hold_8 float
+gate_fade_8 float
+filter_mode_8 enum LP | BP | HP
+filter_from_8 float
+filter_to_8 float
+filter_reso_8 float
+crush_drive_8 float
+crush_bits_8 float
+crush_rate_8 float
+dub_time_8 enum 1/4 | 1/8D | 1/8 | 1/8T | 1/16 | 1/16T | 1/32 | 1/32T | 1/64
+dub_feedback_8 float
+dub_tone_8 float
