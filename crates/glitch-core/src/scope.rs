@@ -33,6 +33,8 @@ pub struct Scope {
     phase: AtomicU32,
     /// The pattern being played.
     pattern: AtomicU32,
+    /// A fill plays instead of the pattern.
+    filling: AtomicBool,
     frame: AtomicU32,
     clear: AtomicBool,
 }
@@ -43,6 +45,7 @@ impl Default for Scope {
             bins: (0..BINS).map(|_| Default::default()).collect(),
             phase: AtomicU32::new((-1f32).to_bits()),
             pattern: AtomicU32::new(0),
+            filling: AtomicBool::new(false),
             frame: AtomicU32::new(0),
             clear: AtomicBool::new(false),
         }
@@ -79,6 +82,12 @@ impl Scope {
     }
     pub fn pattern(&self) -> usize {
         self.pattern.load(Ordering::Relaxed) as usize
+    }
+    pub(crate) fn set_filling(&self, on: bool) {
+        self.filling.store(on, Ordering::Relaxed);
+    }
+    pub fn filling(&self) -> bool {
+        self.filling.load(Ordering::Relaxed)
     }
     /// Forgets the picture: the pattern got another length.
     pub fn request_clear(&self) {

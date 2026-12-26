@@ -380,22 +380,31 @@ pub struct TapeSet {
 }
 
 /// A tape machine that stops, or starts.
-pub struct Tape(Player);
+pub struct Tape {
+    player: Player,
+    gain: f32,
+}
 
 impl Tape {
     pub fn new(sample_rate: f32) -> Self {
-        Self(Player::new(sample_rate))
+        Self {
+            player: Player::new(sample_rate),
+            gain: 1.0,
+        }
     }
     pub fn reset(&mut self) {
-        self.0.reset();
+        self.player.reset();
     }
 
     pub fn run(&mut self, l: &mut [f32], r: &mut [f32], cue: &Cue, set: &TapeSet) {
-        let p = &mut self.0;
+        let p = &mut self.player;
         if p.rest(l, r, cue) {
             return;
         }
         if cue.enter {
+            if p.edge.0 == 0.0 {
+                self.gain = 1.0;
+            }
             p.go(p.ring.now());
         }
         for (i, (l, r)) in l.iter_mut().zip(r).enumerate() {
@@ -403,7 +412,10 @@ impl Tape {
             let at = (cue.progress(i) / set.time.max(0.01)).min(1.0);
             let speed = if set.up { at } else { 1.0 - at };
             // Below a tenth of the speed only a rumble is left: fade it out.
-            p.play(l, r, speed as f64, (speed * 10.0).min(1.0), cue);
+            // One stop right after another comes back as fast as the head jumps.
+            let gain = (speed * 10.0).min(1.0);
+            self.gain += (gain - self.gain).clamp(-p.fade_step, p.fade_step);
+            p.play(l, r, speed as f64, self.gain, cue);
         }
     }
 }

@@ -19,6 +19,7 @@ Cut your loop to pieces on a grid of effects. It is stitched back in time, with 
 - **Nine effects on a grid** of sixteenths, 1, 2 or 4 bars long. Blocks can overlap.
 - **Keep lows** leaves everything below a frequency alone, so the kick and the sub go on.
 - **Eight patterns** per instance. Switch by hand, by automation, or by holding a MIDI note.
+- **FILL**: hold it for a roll, a chop or a tape brake that always lands in time.
 - **Random in five styles**, with techno habits: offbeats, the end of the bar, a fill at the end.
 - **No latency**, and the same result every time round, so what you hear is what you bounce.
 
@@ -52,6 +53,12 @@ The sound runs through the lanes from top to bottom.
 
 **MIDI.** Notes 36 to 43 (C1 to G1 in Ableton Live) play patterns A to H while you hold them. A
 change of pattern waits for the next step.
+
+**FILL** plays a fill instead of the pattern for as long as you hold it: with the mouse, with note
+44 (G#1 in Live), or by automating *Fill*. It starts and ends on a step and follows the bar, so a
+fill held over the last beat leads into the next one. Choose what it does at the bottom right:
+**Roll** repeats faster and faster, **Chop** throws slices around, **Brake** stops the tape on every
+beat.
 
 **Keep lows** is on from the start. Turn it off for a bass, a pad or a voice, or to break the kick
 too. It splits the sound in two, which turns the phase around that frequency a little even where

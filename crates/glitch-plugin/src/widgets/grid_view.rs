@@ -9,7 +9,7 @@ use nih_plug_vizia::vizia::vg;
 use std::sync::Arc;
 
 use super::theme;
-use crate::editor::{touch, UiEvent};
+use crate::editor::{filling, touch, UiEvent};
 use crate::GlitchParams;
 
 /// Logical pixels.
@@ -330,9 +330,11 @@ impl View for GridView {
                 touched[(block.start as usize).min(end)..end].fill(true);
             }
         }
+        let filling = filling(&self.params, &self.scope);
         let playing_this = self.scope.pattern() == self.params.pattern_index();
         if playing_this {
-            let touched = |at: f32| touched[((at * steps as f32) as usize).min(steps - 1)];
+            let touched =
+                |at: f32| filling || touched[((at * steps as f32) as usize).min(steps - 1)];
             let input = Self::wave(b, s, |i| self.scope.peaks(i).input, |_| true);
             fill(canvas, &input, theme::vga(theme::STEEL, 70));
             let output = |i: usize| self.scope.peaks(i).output;
@@ -358,7 +360,8 @@ impl View for GridView {
             }
             let lane = block.lane as usize;
             let color = theme::LANES[lane];
-            let on = switches[lane].value();
+            // The fill plays instead: the blocks step back.
+            let on = switches[lane].value() && !filling;
             let (x, y) = (
                 b.x + start as f32 * cell + s,
                 top + lane as f32 * row + 2.0 * s,

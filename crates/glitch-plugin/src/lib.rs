@@ -20,6 +20,8 @@ pub use params::GlitchParams;
 
 /// Holding this note (C1 in Live) plays pattern A, the next one B, and so on.
 pub const FIRST_NOTE: u8 = 36;
+/// Holding the note after the last pattern (G#1 in Live) plays the fill.
+pub const FILL_NOTE: u8 = FIRST_NOTE + PATTERNS as u8;
 
 pub struct GlitchSuture {
     params: Arc<GlitchParams>,
@@ -30,6 +32,7 @@ pub struct GlitchSuture {
     /// Pattern notes held down, one bit each, and the last one pressed.
     held: u8,
     last_note: u8,
+    fill_held: bool,
     #[cfg(feature = "demo")]
     demo: demo::Demo,
 }
@@ -43,6 +46,7 @@ impl Default for GlitchSuture {
             spare: Vec::new(),
             held: 0,
             last_note: 0,
+            fill_held: false,
             #[cfg(feature = "demo")]
             demo: demo::Demo::default(),
         }
@@ -73,6 +77,9 @@ impl GlitchSuture {
     }
 
     fn note(&mut self, note: u8, down: bool) {
+        if note == FILL_NOTE {
+            self.fill_held = down;
+        }
         let i = note.wrapping_sub(FIRST_NOTE);
         if i as usize >= PATTERNS {
             return;
@@ -123,6 +130,7 @@ impl Plugin for GlitchSuture {
     fn reset(&mut self) {
         self.engine.reset();
         self.held = 0;
+        self.fill_held = false;
     }
 
     fn process(
@@ -167,7 +175,10 @@ impl Plugin for GlitchSuture {
                 .map_or(samples, |e| (e.timing() as usize).clamp(at, samples));
             if end > at {
                 let pattern = self.pattern();
-                let set = params.settings(pattern);
+                let mut set = params.settings(pattern);
+                if self.fill_held {
+                    set.fill = Some(params.fill_kind());
+                }
                 if let Some(scope) = &scope {
                     scope.set_pattern(pattern);
                 }
@@ -243,7 +254,13 @@ mod tests {
         assert_eq!(p.pattern(), 0);
         // Other keys do nothing.
         p.note(FIRST_NOTE - 1, true);
-        p.note(FIRST_NOTE + 8, true);
+        p.note(FILL_NOTE + 1, true);
         assert_eq!(p.pattern(), 0);
+        assert!(!p.fill_held);
+        // The one after H is the fill, whatever pattern plays.
+        p.note(FILL_NOTE, true);
+        assert!(p.fill_held && p.pattern() == 0);
+        p.note(FILL_NOTE, false);
+        assert!(!p.fill_held);
     }
 }

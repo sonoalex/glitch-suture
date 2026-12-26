@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::params::letter;
 use crate::widgets::grid_view::{LANE_HEIGHT, WAVE_HEIGHT};
-use crate::widgets::{theme, GridView, Knob, Logo};
+use crate::widgets::{theme, GridView, Hold, Knob, Logo};
 use crate::GlitchParams;
 
 const FONTS: [&[u8]; 3] = [
@@ -301,7 +301,7 @@ pub fn create(params: Arc<GlitchParams>, scope: Arc<Scope>) -> Option<Box<dyn Ed
             })
             .class("dock")
             .height(Stretch(1.0));
-            Label::new(cx, HINT).class("meta").class("hint");
+            footer(cx, &params);
         })
         .class("root");
 
@@ -316,13 +316,13 @@ pub fn create(params: Arc<GlitchParams>, scope: Arc<Scope>) -> Option<Box<dyn Ed
 }
 
 /// Everything that changes how the grid is drawn.
-fn look(p: &GlitchParams) -> (i32, u32, u32) {
+fn look(p: &GlitchParams) -> (i32, u32, u32, bool) {
     let on = p
         .lane_switches()
         .iter()
         .enumerate()
         .fold(0, |m, (i, s)| m | (s.value() as u32) << i);
-    (p.pattern.value(), p.patterns.version(), on)
+    (p.pattern.value(), p.patterns.version(), on, p.fill.value())
 }
 
 /// A button that sets a parameter to one value and lights up while it has it.
@@ -423,8 +423,8 @@ fn wordmark(cx: &mut Context) {
 }
 
 fn header(cx: &mut Context, params: &GlitchParams) {
-    let pattern = &params.pattern;
-    let ptr = pattern.as_ptr();
+    let ptr = params.pattern.as_ptr();
+    let fill = params.fill.as_ptr();
     HStack::new(cx, |cx| {
         HStack::new(cx, |cx| {
             Logo::new(cx)
@@ -449,6 +449,11 @@ fn header(cx: &mut Context, params: &GlitchParams) {
         })
         .class("segments")
         .class("patterns");
+        Hold::new(cx, "FILL", fill)
+            .class("chip")
+            .class("fill")
+            // Held here, automated, or played from the keyboard.
+            .toggle_class("on", UiData::root.map(|d| filling(&d.params, &d.scope)));
         HStack::new(cx, |cx| {
             Element::new(cx).width(Stretch(1.0));
             Label::new(cx, "COPY")
@@ -470,6 +475,24 @@ fn header(cx: &mut Context, params: &GlitchParams) {
     })
     .class("header")
     .height(Pixels(60.0));
+}
+
+/// Whether a fill plays, or will from the next step on.
+pub fn filling(params: &GlitchParams, scope: &Scope) -> bool {
+    params.fill.value() || scope.filling()
+}
+
+/// How to edit, and what Fill does.
+fn footer(cx: &mut Context, params: &GlitchParams) {
+    HStack::new(cx, |cx| {
+        Label::new(cx, HINT).class("meta");
+        Element::new(cx).width(Stretch(1.0)).height(Pixels(1.0));
+        Label::new(cx, "FILL").class("meta");
+        segments(cx, &params.fill_kind);
+    })
+    .class("footer")
+    .height(Pixels(40.0))
+    .col_between(Pixels(10.0));
 }
 
 /// The line over the grid: the pattern's name and length, and the dice.

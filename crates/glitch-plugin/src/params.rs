@@ -2,7 +2,7 @@
 
 use crate::patterns::PatternBank;
 use glitch_core::fx::*;
-use glitch_core::{Settings, FACTORY_NAMES, LANES, PATTERNS};
+use glitch_core::{Fill, Settings, FACTORY_NAMES, LANES, PATTERNS};
 use nih_plug::prelude::*;
 use nih_plug_vizia::ViziaState;
 use std::sync::Arc;
@@ -93,6 +93,16 @@ pub enum FilterMode {
     High,
 }
 
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FillKind {
+    #[id = "roll"]
+    Roll,
+    #[id = "chop"]
+    Chop,
+    #[id = "brake"]
+    Brake,
+}
+
 #[derive(Params)]
 pub struct GlitchParams {
     #[persist = "editor"]
@@ -112,6 +122,10 @@ pub struct GlitchParams {
     pub keep_hz: FloatParam,
     #[id = "pattern"]
     pub pattern: IntParam,
+    #[id = "fill"]
+    pub fill: BoolParam,
+    #[id = "fill_kind"]
+    pub fill_kind: EnumParam<FillKind>,
 
     #[id = "slice_on"]
     pub slice_on: BoolParam,
@@ -256,6 +270,9 @@ impl Default for GlitchParams {
                     .contains(&c)
                     .then(|| (c - b'A') as i32 + 1)
             })),
+
+            fill: BoolParam::new("Fill", false),
+            fill_kind: EnumParam::new("Fill Kind", FillKind::Roll),
 
             slice_on: on("Slice On"),
             reverse_on: on("Reverse On"),
@@ -420,6 +437,15 @@ impl GlitchParams {
         ]
     }
 
+    /// What Fill plays.
+    pub fn fill_kind(&self) -> Fill {
+        match self.fill_kind.value() {
+            FillKind::Roll => Fill::Roll,
+            FillKind::Chop => Fill::Chop,
+            FillKind::Brake => Fill::Brake,
+        }
+    }
+
     /// Everything the engine needs to play a pattern.
     pub fn settings(&self, pattern: usize) -> Settings {
         let fx = &self.fx[pattern];
@@ -429,6 +455,7 @@ impl GlitchParams {
             output: util::db_to_gain_fast(self.output.value()),
             keep_hz: self.keep.value().then(|| self.keep_hz.value()),
             lanes: self.lane_switches().map(|p| p.value()),
+            fill: self.fill.value().then(|| self.fill_kind()),
             pattern,
             slice: SliceSet {
                 back: fx.slice_back.value().max(1) as u32,
@@ -513,6 +540,6 @@ mod tests {
             assert_eq!(names(i), names(0));
         }
         assert_eq!(names(0).len(), p.fx[0].values().len());
-        assert_eq!(p.param_map().len(), 15 + PATTERNS * names(0).len());
+        assert_eq!(p.param_map().len(), 17 + PATTERNS * names(0).len());
     }
 }

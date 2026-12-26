@@ -4,6 +4,8 @@ output float
 keep bool
 keep_hz float
 pattern int 0..7
+fill bool
+fill_kind enum Roll | Chop | Brake
 slice_on bool
 reverse_on bool
 stutter_on bool

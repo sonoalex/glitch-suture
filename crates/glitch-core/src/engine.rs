@@ -1,5 +1,6 @@
 //! Reads the grid along with the host and runs the effects.
 
+use crate::fill::Fill;
 use crate::fx::*;
 use crate::pattern::{Grid, Hit, Lane, LANES};
 use crate::scope::{Peaks, Scope, BINS};
@@ -21,6 +22,8 @@ pub struct Settings {
     pub keep_hz: Option<f32>,
     /// Lanes that play.
     pub lanes: [bool; LANES],
+    /// Plays instead of the pattern, from the next step on.
+    pub fill: Option<Fill>,
     /// The pattern the settings below belong to.
     pub pattern: usize,
     pub slice: SliceSet,
@@ -42,6 +45,7 @@ impl Default for Settings {
             output: 1.0,
             keep_hz: None,
             lanes: [true; LANES],
+            fill: None,
             pattern: 0,
             slice: SliceSet {
                 back: 4,
@@ -125,6 +129,8 @@ pub struct Engine {
     /// out does not change.
     held: Settings,
     owner: [usize; LANES],
+    /// The fill that plays in this step.
+    fill: Option<Fill>,
     /// The step the lanes were last read for.
     step: Option<i64>,
     /// Song position for hosts that do not tell theirs, in steps.
@@ -152,6 +158,7 @@ impl Engine {
             active: [None; LANES],
             held: Settings::default(),
             owner: [usize::MAX; LANES],
+            fill: None,
             step: None,
             free: 0.0,
             last_bin: usize::MAX,
@@ -172,6 +179,7 @@ impl Engine {
         self.split.reset();
         self.split_mix = 0.0;
         self.active = [None; LANES];
+        self.fill = None;
         self.step = None;
         self.free = 0.0;
     }
@@ -214,7 +222,16 @@ impl Engine {
                 let to_next = ((pos.floor() + 1.0 - pos) / rate).ceil().max(1.0);
                 end = end.min(at + to_next.min(CHUNK as f64) as usize);
             }
-            let entered = self.read_grid(pos, set, grid);
+            let step = pos.map(|p| p.floor() as i64);
+            if step != self.step {
+                self.fill = set.fill.filter(|_| step.is_some());
+            }
+            let filled = match (self.fill, step) {
+                (Some(fill), Some(step)) => Some(fill.settings(set, step)),
+                _ => None,
+            };
+            let set = filled.as_ref().unwrap_or(set);
+            let entered = self.read_grid(step, set, grid);
             self.take_settings(set, &entered);
             let (l, r) = (&mut left[at..end], &mut right[at..end]);
             self.chunk(l, r, pos, rate, entered, set, grid, scope);
@@ -225,6 +242,7 @@ impl Engine {
         }
         if let Some(scope) = scope {
             let steps = grid.steps() as f64;
+            scope.set_filling(self.fill.is_some());
             scope.publish(start.map_or(-1.0, |s| {
                 ((s + n as f64 * rate).rem_euclid(steps) / steps) as f32
             }));
@@ -232,8 +250,7 @@ impl Engine {
     }
 
     /// Looks up the blocks at each new step. Tells which lanes start one.
-    fn read_grid(&mut self, pos: Option<f64>, set: &Settings, grid: &Grid) -> [bool; LANES] {
-        let step = pos.map(|p| p.floor() as i64);
+    fn read_grid(&mut self, step: Option<i64>, set: &Settings, grid: &Grid) -> [bool; LANES] {
         let mut entered = [false; LANES];
         if step == self.step {
             return entered;
@@ -242,6 +259,9 @@ impl Engine {
         let steps = grid.steps() as i64;
         for lane in 0..LANES {
             let next: Active = step.filter(|_| set.lanes[lane]).and_then(|step| {
+                if let Some(fill) = self.fill {
+                    return fill.hit(lane, step);
+                }
                 let here = step.rem_euclid(steps);
                 let hit = grid.hit(lane, here as usize)?;
                 Some((step - here + hit.start as i64, hit))
@@ -670,6 +690,58 @@ mod tests {
                 let y = switch((&a, &p), (&b, next), 5 * STEP + 1500, &x);
                 let jump = y.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
                 assert!(jump < 0.06, "{lane:?}: {jump} in one sample");
+            }
+        }
+    }
+
+    /// Holds a fill over an empty pattern from sample `from` to `to`.
+    fn fill(fill: Fill, from: usize, to: usize, x: &[f32]) -> Vec<f32> {
+        let grid = Grid::new(&Pattern::default());
+        let mut e = Engine::new(SR);
+        let (mut l, mut r) = (x.to_vec(), x.to_vec());
+        for (k, (l, r)) in l.chunks_mut(500).zip(r.chunks_mut(500)).enumerate() {
+            let t = Transport {
+                playing: true,
+                bpm: 120.0,
+                beat: Some((k * 500) as f64 / 24_000.0),
+            };
+            let set = Settings {
+                fill: (from..to).contains(&(k * 500)).then_some(fill),
+                // They play no matter what is switched off.
+                lanes: [false; LANES],
+                ..Settings::default()
+            };
+            e.process(l, r, &set, t, &grid, None);
+        }
+        l
+    }
+
+    #[test]
+    fn a_fill_starts_and_ends_on_a_step() {
+        let x = loop_of(STEP * 32);
+        for kind in [Fill::Roll, Fill::Chop] {
+            // Pressed in step 17, let go in step 25.
+            let y = fill(kind, 17 * STEP + 2000, 25 * STEP + 1000, &x);
+            assert_eq!(y[..18 * STEP], x[..18 * STEP], "{kind:?} starts early");
+            for step in [19, 22, 25] {
+                let part = step * STEP..(step + 1) * STEP;
+                assert_ne!(y[part.clone()], x[part], "{kind:?} rests in step {step}");
+            }
+            let after = 26 * STEP + 200;
+            assert_eq!(y[after..], x[after..], "{kind:?} goes on");
+        }
+    }
+
+    #[test]
+    fn fills_do_not_click() {
+        let x: Vec<f32> = (0..STEP * 32)
+            .map(|i| 0.5 * (std::f32::consts::TAU * 200.0 * i as f32 / SR).sin())
+            .collect();
+        for kind in crate::fill::FILLS {
+            for (from, to) in [(16, 32), (5, 11), (13, 14), (28, 30)] {
+                let y = fill(kind, from * STEP + 1500, to * STEP - 1500, &x);
+                let jump = y.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
+                assert!(jump < 0.06, "{kind:?} {from}..{to}: {jump} in one sample");
             }
         }
     }
