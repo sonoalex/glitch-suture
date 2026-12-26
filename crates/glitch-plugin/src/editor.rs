@@ -14,8 +14,27 @@ use crate::widgets::grid_view::{LANE_HEIGHT, WAVE_HEIGHT};
 use crate::widgets::{theme, GridView, Knob, Logo};
 use crate::GlitchParams;
 
-const POPPINS_REGULAR: &[u8] = include_bytes!("../assets/fonts/Poppins-Regular.ttf");
-const POPPINS_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Poppins-Medium.ttf");
+const FONTS: [&[u8]; 3] = [
+    include_bytes!("../assets/fonts/BarlowCondensed-Medium.ttf"),
+    include_bytes!("../assets/fonts/BarlowCondensed-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/BarlowCondensed-Black.ttf"),
+];
+
+/// vizia only finds fonts of normal width, so a condensed one has to say it is normal: the
+/// width class is the fourth 16-bit field of the font's `OS/2` table.
+fn as_normal_width(font: &[u8]) -> Vec<u8> {
+    let mut font = font.to_vec();
+    let tables = u16::from_be_bytes([font[4], font[5]]) as usize;
+    let record = (0..tables)
+        .map(|i| 12 + 16 * i)
+        .find(|&r| &font[r..r + 4] == b"OS/2");
+    if let Some(r) = record {
+        let at = u32::from_be_bytes([font[r + 8], font[r + 9], font[r + 10], font[r + 11]]);
+        let at = at as usize + 6;
+        font[at..at + 2].copy_from_slice(&5u16.to_be_bytes());
+    }
+    font
+}
 
 /// Undo steps kept while the window is open.
 const UNDO_STEPS: usize = 100;
@@ -169,8 +188,9 @@ pub fn create(params: Arc<GlitchParams>, scope: Arc<Scope>) -> Option<Box<dyn Ed
     create_vizia_editor(state, ViziaTheming::Custom, move |cx, _| {
         assets::register_noto_sans_light(cx);
         assets::register_noto_sans_thin(cx);
-        cx.add_font_mem(POPPINS_REGULAR);
-        cx.add_font_mem(POPPINS_MEDIUM);
+        for font in FONTS {
+            cx.add_font_mem(as_normal_width(font));
+        }
         if let Err(err) = cx.add_stylesheet(include_style!("src/editor.css")) {
             nih_error!("Failed to load stylesheet: {err:?}");
         }
@@ -210,8 +230,8 @@ pub fn create(params: Arc<GlitchParams>, scope: Arc<Scope>) -> Option<Box<dyn Ed
                 keep_section(cx, &params);
                 divider(cx);
                 HStack::new(cx, |cx| {
-                    knob(cx, "Mix", theme::AMBER, |p| &p.mix);
-                    knob(cx, "Output", theme::AMBER, |p| &p.output);
+                    knob(cx, "Mix", theme::CONCRETE, |p| &p.mix);
+                    knob(cx, "Output", theme::CONCRETE, |p| &p.output);
                 })
                 .class("centered")
                 .width(Pixels(208.0));
@@ -259,7 +279,7 @@ fn segments<T: Enum + PartialEq + Copy + 'static>(cx: &mut Context, param: &Enum
     let last = (T::variants().len() - 1) as f32;
     HStack::new(cx, |cx| {
         for (i, name) in T::variants().iter().enumerate() {
-            pick(cx, "pick", name, ptr, i as f32 / last);
+            pick(cx, "pick", &name.to_uppercase(), ptr, i as f32 / last);
         }
     })
     .class("segments");
@@ -269,7 +289,7 @@ fn toggle(cx: &mut Context, text: &str, param: &BoolParam) {
     let ptr = param.as_ptr();
     // SAFETY: as in `pick`.
     let is_on = move || unsafe { ptr.unmodulated_normalized_value() } > 0.5;
-    Label::new(cx, text)
+    Label::new(cx, &text.to_uppercase())
         .class("chip")
         .toggle_class("on", UiData::params.map(move |_| is_on()))
         .on_press(move |cx| set_param(cx, ptr, if is_on() { 0.0 } else { 1.0 }));
@@ -302,7 +322,7 @@ fn knob<P: Param + 'static>(
 ) {
     VStack::new(cx, |cx| {
         dial(cx, 70.0, "value", color, get);
-        Label::new(cx, name).class("meta");
+        Label::new(cx, &name.to_uppercase()).class("meta");
     })
     .class("centered")
     .width(Pixels(84.0))
@@ -314,13 +334,41 @@ fn divider(cx: &mut Context) {
     Element::new(cx).class("divider");
 }
 
+/// The name, cut across and slipped sideways.
+fn wordmark(cx: &mut Context) {
+    const CUT: f32 = 21.0;
+    ZStack::new(cx, |cx| {
+        for (top, height, shift) in [(0.0, CUT, 0.0), (CUT, 40.0 - CUT, 3.0)] {
+            HStack::new(cx, |cx| {
+                Label::new(cx, "GLITCH SUTURE")
+                    .class("brand")
+                    .position_type(PositionType::SelfDirected)
+                    .left(Pixels(shift))
+                    .top(Pixels(-top))
+                    .height(Pixels(40.0));
+            })
+            .class("cut")
+            .position_type(PositionType::SelfDirected)
+            .left(Pixels(0.0))
+            .top(Pixels(top))
+            .size(Pixels(height))
+            .width(Pixels(190.0));
+        }
+    })
+    .width(Pixels(190.0))
+    .height(Pixels(40.0));
+}
+
 fn header(cx: &mut Context, params: &GlitchParams) {
     let pattern = &params.pattern;
     let ptr = pattern.as_ptr();
     HStack::new(cx, |cx| {
         HStack::new(cx, |cx| {
-            Logo::new(cx).size(Pixels(32.0));
-            Label::new(cx, "Glitch Suture").class("brand");
+            Logo::new(cx)
+                .size(Pixels(32.0))
+                .top(Stretch(1.0))
+                .bottom(Stretch(1.0));
+            wordmark(cx);
         })
         .col_between(Pixels(10.0))
         .child_top(Stretch(1.0))
@@ -340,7 +388,7 @@ fn header(cx: &mut Context, params: &GlitchParams) {
         .class("patterns");
         HStack::new(cx, |cx| {
             Element::new(cx).width(Stretch(1.0));
-            Label::new(cx, "Undo")
+            Label::new(cx, "UNDO")
                 .class("chip")
                 .toggle_class("off", UiData::undo.map(|u| u.is_empty()))
                 .on_press(|cx| cx.emit(UiEvent::Undo));
@@ -357,10 +405,10 @@ fn header(cx: &mut Context, params: &GlitchParams) {
 /// The line over the grid: the pattern's name and length, and the dice.
 fn caption(cx: &mut Context) {
     HStack::new(cx, |cx| {
-        let name = |p: &Arc<GlitchParams>| p.pattern_name(p.pattern_index());
+        let name = |p: &Arc<GlitchParams>| p.pattern_name(p.pattern_index()).to_uppercase();
         Label::new(cx, UiData::params.map(name)).class("title");
         HStack::new(cx, |cx| {
-            for (steps, name) in LENGTHS.into_iter().zip(["1 bar", "2 bars", "4 bars"]) {
+            for (steps, name) in LENGTHS.into_iter().zip(["1 BAR", "2 BARS", "4 BARS"]) {
                 let is_on = move |p: &Arc<GlitchParams>| {
                     p.patterns.grid(p.pattern_index()).steps() == steps as usize
                 };
@@ -374,21 +422,21 @@ fn caption(cx: &mut Context) {
         Element::new(cx).width(Stretch(1.0)).height(Pixels(1.0));
         HStack::new(cx, |cx| {
             for (i, (_, name)) in STYLES.into_iter().enumerate() {
-                Label::new(cx, name)
+                Label::new(cx, &name.to_uppercase())
                     .class("pick")
                     .toggle_class("on", UiData::style.map(move |s| *s == i))
                     .on_press(move |cx| cx.emit(UiEvent::Style(i)));
             }
         })
         .class("segments");
-        Label::new(cx, "Random")
+        Label::new(cx, "RANDOM")
             .class("chip")
             .class("fit")
             .on_press(|cx| cx.emit(UiEvent::Random));
-        Label::new(cx, "Mutate")
+        Label::new(cx, "MUTATE")
             .class("chip")
             .on_press(|cx| cx.emit(UiEvent::Mutate));
-        Label::new(cx, "Clear")
+        Label::new(cx, "CLEAR")
             .class("chip")
             .on_press(|cx| cx.emit(UiEvent::Clear));
     })
@@ -408,21 +456,25 @@ fn lane_names(cx: &mut Context, params: &GlitchParams) {
             HStack::new(cx, move |cx| {
                 HStack::new(cx, move |cx| {
                     let (r, g, b) = theme::LANES[i];
-                    let color = move |_: &Arc<GlitchParams>| {
-                        if is_on() {
-                            Color::rgb(r, g, b)
-                        } else {
-                            Color::rgb(0x2b, 0x2f, 0x38)
-                        }
+                    // Black on the light background of the chosen lane.
+                    let color = move |d: &UiData| match d.lane == i {
+                        true => Color::rgb(0x0a, 0x0a, 0x0a),
+                        false => Color::rgb(r, g, b),
+                    };
+                    // Filled while it is on, an empty frame while it is off.
+                    let filled = move |d: &UiData| match is_on() {
+                        true => color(d),
+                        false => Color::transparent(),
                     };
                     Element::new(cx)
                         .class("dot")
                         .hoverable(false)
-                        .background_color(UiData::params.map(color));
+                        .background_color(UiData::root.map(filled))
+                        .border_color(UiData::root.map(color));
                 })
                 .class("switch")
                 .on_press(move |cx| set_param(cx, ptr, if is_on() { 0.0 } else { 1.0 }));
-                Label::new(cx, LANE_NAMES[i]).hoverable(false);
+                Label::new(cx, &LANE_NAMES[i].to_uppercase()).hoverable(false);
             })
             .class("lane")
             .toggle_class("on", UiData::lane.map(move |l| *l == i))
@@ -437,11 +489,11 @@ fn lane_section(cx: &mut Context, params: &Arc<GlitchParams>) {
     let params = params.clone();
     Binding::new(cx, UiData::lane, move |cx, lane| {
         let lane = lane.get(cx);
-        let c = theme::LANES[lane];
+        let c = theme::CONCRETE;
         let params = params.clone();
         HStack::new(cx, move |cx| {
             VStack::new(cx, |cx| {
-                Label::new(cx, LANE_NAMES[lane]).class("title");
+                Label::new(cx, &LANE_NAMES[lane].to_uppercase()).class("title");
                 Label::new(cx, ABOUT[lane]).class("meta");
             })
             .width(Pixels(170.0))
@@ -508,7 +560,7 @@ fn lane_section(cx: &mut Context, params: &Arc<GlitchParams>) {
 /// A row of buttons with a name over it.
 fn choice(cx: &mut Context, name: &str, buttons: impl FnOnce(&mut Context)) {
     VStack::new(cx, |cx| {
-        Label::new(cx, name).class("meta");
+        Label::new(cx, &name.to_uppercase()).class("meta");
         buttons(cx);
     })
     .width(Auto)
@@ -528,7 +580,7 @@ fn keep_section(cx: &mut Context, params: &GlitchParams) {
         .child_top(Stretch(1.0))
         .child_bottom(Stretch(1.0))
         .row_between(Pixels(6.0));
-        knob(cx, "Below", theme::AMBER, |p| &p.keep_hz);
+        knob(cx, "Below", theme::CONCRETE, |p| &p.keep_hz);
     })
     .class("centered")
     .width(Pixels(236.0))

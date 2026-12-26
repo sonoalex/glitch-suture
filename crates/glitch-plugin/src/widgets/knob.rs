@@ -160,14 +160,13 @@ impl View for Knob {
         }
         let s = cx.scale_factor();
         let (x, y) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
-        // Thin on small knobs, a little heavier on the big one.
-        let ring_width = (b.w.min(b.h) / s * 0.05).clamp(3.0, 6.0) * s;
-        let r = b.w.min(b.h) / 2.0 - ring_width;
+        let ring_width = 7.0 * s;
+        let r = b.w.min(b.h) / 2.0 - ring_width * 0.8;
         let value = self.param_base.unmodulated_normalized_value();
 
         let mut ring = vg::Paint::color(theme::vg(theme::TRACK));
         ring.set_line_width(ring_width);
-        ring.set_line_cap(vg::LineCap::Round);
+        ring.set_line_cap(vg::LineCap::Butt);
 
         let mut track = vg::Path::new();
         track.arc(
@@ -197,10 +196,17 @@ impl View for Knob {
             canvas.stroke_path(&arc, &ring);
         }
 
-        // The handle rides on the ring; the middle is free for the value.
+        // A notch across the ring; the middle is free for the value.
         let angle = START_ANGLE + SWEEP_ANGLE * value;
         let mut handle = vg::Path::new();
-        handle.circle(x + angle.cos() * r, y + angle.sin() * r, ring_width * 0.95);
-        canvas.fill_path(&handle, &vg::Paint::color(theme::vg(theme::TEXT)));
+        let (inner, outer) = (r - ring_width * 0.8, r + ring_width * 0.8);
+        handle.move_to(x + angle.cos() * inner, y + angle.sin() * inner);
+        handle.line_to(x + angle.cos() * outer, y + angle.sin() * outer);
+        // A black gap around it, so it shows on a light ring too.
+        for (width, color) in [(7.0, theme::BLACK), (3.0, theme::CONCRETE)] {
+            let mut notch = vg::Paint::color(theme::vg(color));
+            notch.set_line_width(width * s);
+            canvas.stroke_path(&handle, &notch);
+        }
     }
 }

@@ -16,6 +16,8 @@ use crate::GlitchParams;
 pub const WAVE_HEIGHT: f32 = 76.0;
 pub const LANE_HEIGHT: f32 = 34.0;
 const EDGE: f32 = 7.0;
+/// Width of a bar of the waveform and the gap after it.
+const BAR: f32 = 3.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
@@ -206,36 +208,28 @@ impl GridView {
         cx.needs_redraw();
     }
 
-    fn wave(&self, b: BoundingBox, s: f32, range: impl Fn(usize) -> Range) -> vg::Path {
-        let steps = ((b.w / s) as usize).clamp(2, BINS);
-        let points: Vec<Range> = (0..steps)
-            .map(|i| {
-                let bins = i * BINS / steps..(i + 1) * BINS / steps;
-                bins.map(&range).fold(Range::default(), |a, b| Range {
-                    lo: a.lo.min(b.lo),
-                    hi: a.hi.max(b.hi),
-                })
-            })
-            .collect();
-        let h = (WAVE_HEIGHT - 16.0) * s;
-        let at = |i: usize, v: f32| {
-            (
-                b.x + i as f32 / (steps - 1) as f32 * b.w,
-                b.y + 8.0 * s + (1.0 - v.clamp(-1.0, 1.0)) * h / 2.0,
-            )
-        };
+    /// The waveform as hard bars. `part` picks the bars that go into the path.
+    fn wave(
+        b: BoundingBox,
+        s: f32,
+        range: impl Fn(usize) -> Range,
+        part: impl Fn(f32) -> bool,
+    ) -> vg::Path {
+        let bars = ((b.w / s / BAR) as usize).clamp(2, BINS);
+        let pitch = b.w / bars as f32;
+        let half = (WAVE_HEIGHT - 12.0) * s / 2.0;
+        let middle = b.y + WAVE_HEIGHT * s / 2.0;
         let mut path = vg::Path::new();
-        let (x, y) = at(0, 0.0);
-        path.move_to(x, y);
-        for (i, p) in points.iter().enumerate() {
-            let (x, y) = at(i, p.hi);
-            path.line_to(x, y);
+        for i in (0..bars).filter(|i| part((*i as f32 + 0.5) / bars as f32)) {
+            let bins = i * BINS / bars..(i + 1) * BINS / bars;
+            let r = bins.map(&range).fold(Range::default(), |a, b| Range {
+                lo: a.lo.min(b.lo),
+                hi: a.hi.max(b.hi),
+            });
+            let top = middle - r.hi.clamp(0.0, 1.0) * half - s / 2.0;
+            let bottom = middle - r.lo.clamp(-1.0, 0.0) * half + s / 2.0;
+            path.rect(b.x + i as f32 * pitch, top, pitch * 0.67, bottom - top);
         }
-        for (i, p) in points.iter().enumerate().rev() {
-            let (x, y) = at(i, p.lo);
-            path.line_to(x, y);
-        }
-        path.close();
         path
     }
 }
@@ -308,7 +302,7 @@ impl View for GridView {
         for i in (0..steps).step_by(4) {
             beats.rect(b.x + i as f32 * cell, top, cell, bottom - top);
         }
-        fill(canvas, &beats, theme::vga(theme::TEXT, 7));
+        fill(canvas, &beats, theme::vga(theme::CONCRETE, 13));
 
         let (mut thin, mut bars) = (vg::Path::new(), vg::Path::new());
         for i in 1..steps {
@@ -321,28 +315,39 @@ impl View for GridView {
             thin.move_to(b.x, top + i as f32 * row);
             thin.line_to(b.x + b.w, top + i as f32 * row);
         }
-        for (path, alpha) in [(&thin, 12), (&bars, 34)] {
-            let mut line = vg::Paint::color(theme::vga(theme::TEXT, alpha));
+        for (path, alpha) in [(&thin, 20), (&bars, 70)] {
+            let mut line = vg::Paint::color(theme::vga(theme::CONCRETE, alpha));
             line.set_line_width(s);
             canvas.stroke_path(path, &line);
         }
 
-        // Your sound before (dim) and after.
+        // Your sound before (dim) and after: brighter where an effect is drawn.
+        let switches = self.params.lane_switches();
+        let mut touched = [false; 64];
+        for block in &pattern.blocks {
+            if switches[block.lane as usize].value() {
+                let end = block.end().min(steps);
+                touched[(block.start as usize).min(end)..end].fill(true);
+            }
+        }
         let playing_this = self.scope.pattern() == self.params.pattern_index();
         if playing_this {
-            let input = self.wave(b, s, |i| self.scope.peaks(i).input);
-            fill(canvas, &input, theme::vga(theme::SOUND, 55));
-            let output = self.wave(b, s, |i| self.scope.peaks(i).output);
-            fill(canvas, &output, theme::vga(theme::SOUND, 190));
+            let touched = |at: f32| touched[((at * steps as f32) as usize).min(steps - 1)];
+            let input = Self::wave(b, s, |i| self.scope.peaks(i).input, |_| true);
+            fill(canvas, &input, theme::vga(theme::STEEL, 70));
+            let output = |i: usize| self.scope.peaks(i).output;
+            let dry = Self::wave(b, s, output, |at| !touched(at));
+            fill(canvas, &dry, theme::vga(theme::STEEL, 230));
+            let wet = Self::wave(b, s, output, touched);
+            fill(canvas, &wet, theme::vg(theme::CONCRETE));
         }
         let phase = self.scope.phase().filter(|_| playing_this);
 
-        let switches = self.params.lane_switches();
         if let (Some((lane, step)), None) = (self.hover, &self.drag) {
             if pattern.at(lane, step).is_none() {
                 let mut path = vg::Path::new();
                 let (x, y) = (b.x + step as f32 * cell, top + lane as f32 * row);
-                path.rounded_rect(x + s, y + 3.0 * s, cell - 2.0 * s, row - 6.0 * s, 5.0 * s);
+                path.rect(x + s, y + 2.0 * s, cell - 2.0 * s, row - 4.0 * s);
                 fill(canvas, &path, theme::vga(theme::LANES[lane], 40));
             }
         }
@@ -355,33 +360,32 @@ impl View for GridView {
             let color = theme::LANES[lane];
             let on = switches[lane].value();
             let (x, y) = (
-                b.x + start as f32 * cell + 1.5 * s,
-                top + lane as f32 * row + 3.0 * s,
+                b.x + start as f32 * cell + s,
+                top + lane as f32 * row + 2.0 * s,
             );
-            let (w, h) = ((end - start) as f32 * cell - 3.0 * s, row - 6.0 * s);
-            let r = (5.0 * s).min(w / 2.0);
+            let (w, h) = ((end - start) as f32 * cell - 2.0 * s, row - 4.0 * s);
             let now = phase.map(|p| p * steps as f32);
             let live = on && now.is_some_and(|p| (start as f32..end as f32).contains(&p));
-            let mut path = vg::Path::new();
-            path.rounded_rect(x, y, w, h, r);
-            fill(canvas, &path, theme::vga(color, if on { 60 } else { 26 }));
-            // Filled up to the amount.
+            // Filled up to the amount. What is sounding turns rust.
+            let body = if live { theme::LIVE } else { color };
             let part = h * block.amount as f32 / 100.0;
-            let mut path = vg::Path::new();
-            path.rounded_rect(x, y + h - part, w, part, r.min(part / 2.0));
-            let alpha = match (on, live) {
-                (false, _) => 40,
-                (true, false) => 205,
-                (true, true) => 255,
+            let (empty, full, edge) = match (on, live) {
+                (false, _) => (0, 20, 70),
+                (true, false) => (22, 90, 255),
+                (true, true) => (70, 255, 255),
             };
-            fill(canvas, &path, theme::vga(color, alpha));
-            if live {
-                let mut edge = vg::Paint::color(theme::vg(theme::TEXT));
-                edge.set_line_width(1.6 * s);
+            for (y, h, alpha) in [(y, h, empty), (y + h - part, part, full)] {
                 let mut path = vg::Path::new();
-                path.rounded_rect(x, y, w, h, r);
-                canvas.stroke_path(&path, &edge);
+                path.rect(x, y, w, h);
+                fill(canvas, &path, theme::vga(body, alpha));
             }
+            // The edge keeps the colour of the lane, drawn inside the block.
+            let line = 2.0 * s;
+            let mut path = vg::Path::new();
+            path.rect(x + line / 2.0, y + line / 2.0, w - line, h - line);
+            let mut paint = vg::Paint::color(theme::vga(color, edge));
+            paint.set_line_width(line);
+            canvas.stroke_path(&path, &paint);
         }
 
         if let Some(phase) = phase {
@@ -389,8 +393,8 @@ impl View for GridView {
             let mut head = vg::Path::new();
             head.move_to(x, b.y);
             head.line_to(x, bottom);
-            let mut paint = vg::Paint::color(theme::vga(theme::TEXT, 150));
-            paint.set_line_width(1.4 * s);
+            let mut paint = vg::Paint::color(theme::vg(theme::LIVE));
+            paint.set_line_width(2.0 * s);
             canvas.stroke_path(&head, &paint);
         }
     }

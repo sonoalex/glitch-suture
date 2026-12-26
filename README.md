@@ -7,9 +7,9 @@
 **A glitch sequencer for techno.**
 Cut your loop to pieces on a grid of effects. It is stitched back in time, with the kick whole.
 
-![Version](https://img.shields.io/badge/version-0.1.0--beta.1-ffc23d)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-9fb6dd)](LICENSE)
-![Formats](https://img.shields.io/badge/formats-VST3%20%C2%B7%20CLAP-ff5f4a)
+![Version](https://img.shields.io/badge/version-0.1.0--beta.1-cfccc3)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-7c838a)](LICENSE)
+![Formats](https://img.shields.io/badge/formats-VST3%20%C2%B7%20CLAP-b4452f)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows-2b2f38)
 
 <img src="docs/img/glitch-suture.png" width="900" alt="Glitch Suture's window: the waveform over a grid with a lane per effect, and the controls of the chosen lane below">
@@ -104,6 +104,6 @@ Setup 6). CI builds the Windows one on every push, and a `v*` tag publishes both
 ## License
 
 [GPL-3.0-or-later](LICENSE). Built with [NIH-plug](https://github.com/robbert-vdh/nih-plug) and
-[vizia](https://github.com/vizia/vizia) (`vendor/vizia_baseview` is MIT). Poppins is under the
+[vizia](https://github.com/vizia/vizia) (`vendor/vizia_baseview` is MIT). Barlow Condensed is under the
 [SIL Open Font License](crates/glitch-plugin/assets/fonts/OFL.txt). Inspired by dblue Glitch and
 Faultline, with no code or assets from either.

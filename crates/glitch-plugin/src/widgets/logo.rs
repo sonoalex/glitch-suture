@@ -1,4 +1,4 @@
-//! The logo: steps on a grid, falling to pieces.
+//! The logo: a block cut in three, the middle slipped out of place.
 
 use nih_plug_vizia::vizia::prelude::*;
 use nih_plug_vizia::vizia::vg;
@@ -27,23 +27,15 @@ impl View for Logo {
         let u = b.w.min(b.h) / 32.0;
         let p = |x: f32, y: f32| (b.x + x * u, b.y + y * u);
 
-        let mut disc = vg::Path::new();
-        let (x, y) = p(16.0, 16.0);
-        disc.circle(x, y, 15.0 * u);
-        canvas.fill_path(&disc, &vg::Paint::color(theme::vg(theme::RAISED)));
-
-        // Steps of a grid; the last ones break up.
-        for (x, y, w, color) in [
-            (7.0, 9.5, 8.0, theme::AMBER),
-            (17.0, 14.5, 3.4, theme::CORAL),
-            (21.6, 14.5, 3.4, theme::CORAL),
-            (11.0, 19.5, 5.0, theme::LANES[6]),
-            (18.0, 19.5, 2.0, theme::LANES[6]),
+        for (x, y, w, h, color) in [
+            (3.0, 3.0, 22.0, 8.0, theme::CONCRETE),
+            (9.0, 12.5, 22.0, 7.0, theme::LIVE),
+            (3.0, 21.0, 22.0, 8.0, theme::CONCRETE),
         ] {
-            let mut step = vg::Path::new();
+            let mut slice = vg::Path::new();
             let (x, y) = p(x, y);
-            step.rounded_rect(x, y, w * u, 3.4 * u, u);
-            canvas.fill_path(&step, &vg::Paint::color(theme::vg(color)));
+            slice.rect(x, y, w * u, h * u);
+            canvas.fill_path(&slice, &vg::Paint::color(theme::vg(color)));
         }
     }
 }
